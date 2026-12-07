@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 import os
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
+from time import monotonic, perf_counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock
@@ -42,6 +44,10 @@ GAMES_LOCK = Lock()
 MAX_BODY = 16_384
 # Difficulty levels shown in the interface: (maximum search depth, time limit in seconds).
 LEVELS = {'easy': (2, 0.5), 'medium': (3, 1.0), 'hard': (4, 1.5)}
+# One 15×15 AI turn (Minimax search + optional LLM call) may take this long in total; the LLM only
+# gets what is left after the search and is skipped when less than LLM_MIN_WAIT remains.
+TURN_LIMIT = 4.0
+LLM_MIN_WAIT = 0.75
 
 
 def valid_base_url(value):
@@ -60,11 +66,14 @@ def valid_level(value):
 
 def play_ai_small(game):
     """3×3 board: Minimax at the level's depth; the LLM is not used here."""
+    started = perf_counter()
     move = tictactoe.best_move(game.board, game.level)
+    game.search_ms, game.llm_ms = round((perf_counter() - started) * 1000, 1), None
     if move is None:
         raise ValueError('AI không còn nước đi.')
     game.ai_note = ('Minimax duyệt toàn bộ cây trò chơi 3×3.' if game.level == 'hard'
                     else f'Minimax 3×3 nhìn trước {tictactoe.DEPTHS[game.level]} nước.')
+    game.ai_trace = {'board': [row[:] for row in game.board], 'level': game.level, 'move': move}
     game.play(*move)
 
 
@@ -72,7 +81,9 @@ def play_ai(game):
     if game.size == 3:
         return play_ai_small(game)
     max_depth, time_limit = LEVELS[game.level]
+    turn_started = monotonic()
     candidates = ranked_ai_moves(game.board, max_depth=max_depth, time_limit=time_limit)
+    game.search_ms, game.llm_ms = round((monotonic() - turn_started) * 1000, 1), None
     if not candidates:
         raise ValueError('AI không còn nước đi.')
     row, col, best_score = candidates[0]
@@ -84,19 +95,35 @@ def play_ai(game):
         if len(safe) == 1:
             game.ai_note = 'Minimax chọn nước mạnh nhất; không cần gọi LLM.'
         else:
+            remaining = TURN_LIMIT - (monotonic() - turn_started)
+            if remaining < LLM_MIN_WAIT:
+                game.ai_note = 'Hết thời gian cho lượt này; đã dùng nước tốt nhất của Minimax.'
+                return game.play(row, col)
+            # The LLM runs in a worker so a slow answer can never hold the turn past its limit.
+            worker = ThreadPoolExecutor(max_workers=1)
+            llm_started = perf_counter()
             try:
-                selected = choose_move(game.board, safe, game.api_key, game.base_url, game.model, provider=game.provider)
+                future = worker.submit(choose_move, game.board, safe, game.api_key, game.base_url, game.model,
+                                       provider=game.provider, timeout=remaining)
+                try:
+                    selected = future.result(timeout=remaining)
+                finally:
+                    game.llm_ms = round((perf_counter() - llm_started) * 1000, 1)
                 if (not isinstance(selected, (tuple, list)) or len(selected) != 2
                     or any(type(n) is not int for n in selected)
                     or tuple(selected) not in {(r, c) for r, c, _ in safe}):
                     raise ValueError('Nước LLM không hợp lệ.')
                 row, col = selected
                 game.ai_note = 'LLM đã chọn giữa các nước tốt nhất do Minimax đề xuất.'
+            except FutureTimeout:
+                game.ai_note = 'LLM trả lời quá chậm; đã dùng nước tốt nhất của Minimax.'
             except HTTPError as exc:
                 reason = {401: 'API key không hợp lệ', 403: 'key chưa có quyền truy cập', 404: 'không tìm thấy model', 429: 'API đang giới hạn lượt gọi'}.get(exc.code, 'API gặp lỗi')
                 game.ai_note = f'LLM: {reason}; đã dùng Minimax.'
             except Exception:
                 game.ai_note = 'LLM chưa khả dụng hoặc trả về nước sai; đã dùng Minimax.'
+            finally:
+                worker.shutdown(wait=False)
     game.play(row, col)
 
 
@@ -130,13 +157,22 @@ class Handler(BaseHTTPRequestHandler):
         path = self.path.split('?', 1)[0]
         if path == '/api/config':
             return self._json(200, {'llm_configured': bool(os.getenv('ANTHROPIC_API_KEY') or (os.getenv('CARO_LLM_BASE_URL') and os.getenv('CARO_LLM_MODEL')))})
+        if path == '/api/tree':
+            return self._json(200, tictactoe.sample_tree())
         if path.startswith('/api/game/'):
-            game_id = path.removeprefix('/api/game/')
+            game_id, _, action = path.removeprefix('/api/game/').partition('/')
             with GAMES_LOCK:
                 game, lock = GAMES.get(game_id), GAME_LOCKS.get(game_id)
             if not game:
                 return self._json(404, {'error': 'Không tìm thấy ván đấu.'})
+            if action not in ('', 'explain'):
+                return self._json(404, {'error': 'Không tìm thấy API.'})
             with lock:
+                if action == 'explain':
+                    trace = game.ai_trace
+                    if not trace:
+                        return self._json(400, {'error': 'AI chưa đi nước nào trong ván này.'})
+                    return self._json(200, tictactoe.explain(trace['board'], trace['level'], trace['move']))
                 return self._json(200, {'id': game_id, **game.public()})
         files = {'/': ('index.html', 'text/html'), '/style.css': ('style.css', 'text/css'), '/app.js': ('app.js', 'text/javascript')}
         if path not in files:
@@ -173,6 +209,10 @@ class Handler(BaseHTTPRequestHandler):
         game = Game(mode=mode, size=size)
         if mode == 'pve':
             game.level = valid_level(data.get('level', 'hard'))
+            # The interface sends llm=false unless the player turned Claude on in Settings (offline by default).
+            if 'llm' in data and type(data['llm']) is not bool:
+                raise ValueError('Tùy chọn LLM không hợp lệ.')
+            use_llm = data.get('llm', True)
             game.provider = data.get('provider', os.getenv('CARO_LLM_PROVIDER') or ('anthropic' if os.getenv('ANTHROPIC_API_KEY') else 'openai'))
             if game.provider not in ('anthropic', 'openai'):
                 raise ValueError('Nhà cung cấp LLM không hợp lệ.')
@@ -184,7 +224,7 @@ class Handler(BaseHTTPRequestHandler):
                 value = data.get(field, default)
                 if not isinstance(value, str):
                     raise ValueError('Cấu hình LLM phải là chuỗi.')
-                setattr(game, field, value.strip())
+                setattr(game, field, value.strip() if use_llm else '')
             if game.provider == 'anthropic' and game.api_key:
                 game.base_url = game.base_url or ANTHROPIC_BASE_URL
                 game.model = game.model or ANTHROPIC_MODEL

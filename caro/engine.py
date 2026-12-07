@@ -55,7 +55,12 @@ class Game:
     base_url: str = ''
     model: str = ''
     ai_note: str = ''
+    # Milliseconds the last AI turn spent in the Minimax search and in the LLM call (None: no call).
+    search_ms: float | None = None
+    llm_ms: float | None = None
     level: str = 'hard'
+    # 3×3 only: the board before the AI's last move, kept so the move can be explained.
+    ai_trace: dict | None = field(default=None, repr=False)
 
     def __post_init__(self):
         if self.size not in BOARD_SIZES:
@@ -97,7 +102,7 @@ class Game:
 
     def public(self):
         return {key: getattr(self, key) for key in (
-            'mode', 'size', 'board', 'turn', 'starter', 'winner', 'moves', 'last_move', 'win_cells', 'ai_note', 'level'
+            'mode', 'size', 'board', 'turn', 'starter', 'winner', 'moves', 'last_move', 'win_cells', 'ai_note', 'level', 'search_ms', 'llm_ms'
         )} | {'llm_enabled': self.llm_enabled, 'provider': self.provider}
 
 

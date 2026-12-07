@@ -3,14 +3,25 @@ const $ = id => document.getElementById(id);
 const LEVELS = { easy: ['Dễ', 2, '0,5'], medium: ['Vừa', 3, '1'], hard: ['Khó', 4, '1,5'] };
 // 3×3 levels are plain search depths; 'hard' searches the whole game tree.
 const SMALL_HINTS = { easy: 'Nhìn trước 1 nước', medium: 'Nhìn trước 2 nước', hard: 'Duyệt toàn bộ cây' };
+// 3×3 is the recommended board, so it is the default until the player picks 15×15.
 function savedSize() {
-  try { return localStorage.getItem('caroSize') === '3' ? 3 : 15; } catch { return 15; }
+  try { return localStorage.getItem('caroSize') === '15' ? 15 : 3; } catch { return 3; }
+}
+// Claude (LLM) is opt-in: the game stays offline unless it is configured in .env and switched on in Settings.
+function savedLlm() {
+  try { return localStorage.getItem('caroLlm') === 'on'; } catch { return false; }
+}
+// The AI's artificial thinking delay is on by default and can be switched off in Settings.
+function savedAiDelay() {
+  try { return localStorage.getItem('caroAiDelay') !== 'off'; } catch { return true; }
 }
 function savedLevel() {
   try { const value = localStorage.getItem('caroLevel'); return LEVELS[value] ? value : 'hard'; } catch { return 'hard'; }
 }
-const state = { game: null, busy: false, counting: false, mode: null, focus: 112, level: savedLevel(), size: savedSize(), n: 0 };
-// The AI always takes at least this long (plus a little jitter) so its moves are easy to follow.
+const state = { game: null, busy: false, counting: false, mode: null, focus: 112, level: savedLevel(), size: savedSize(), aiDelay: savedAiDelay(), useLlm: savedLlm(), llmConfigured: false, zoom: false, n: 0 };
+// Cell size (px) of the zoomed 15×15 board: a comfortable touch target.
+const ZOOM_CELL = 34;
+// With the delay setting on, the AI always takes at least this long (plus a little jitter) so its moves are easy to follow.
 const AI_MIN_DELAY = 1100, AI_JITTER = 500;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 // The 15×15 sidebar rule text, restored when leaving a 3×3 game.
@@ -40,10 +51,16 @@ function fitBoard() {
   const width = row ? content.clientWidth - px('paddingLeft') - px('paddingRight') - $('boardPanel').nextElementSibling.offsetWidth - px('columnGap') : panel.clientWidth;
   const height = row ? content.clientHeight - px('paddingTop') - px('paddingBottom') : panel.clientHeight;
   // Board frame: coordinates + borders + padding = 33px wide, 35px tall; legend ≈ 24px.
-  const cell = Math.max(n === 3 ? 48 : 14, Math.floor(Math.min(width - 33, height - 35 - 24) / n));
+  const natural = Math.max(n === 3 ? 48 : 14, Math.floor(Math.min(width - 33, height - 35 - 24) / n));
+  const zoomed = state.zoom && n === 15;
+  // The zoom button only appears while the cells are smaller than a comfortable touch target.
+  $('zoomBtn').hidden = n !== 15 || (!zoomed && natural >= ZOOM_CELL);
+  const cell = zoomed ? Math.max(natural, ZOOM_CELL) : natural;
   panel.style.setProperty('--cell', `${cell}px`); panel.style.setProperty('--n', n);
-  // Size the panel to the board so board + sidebar stay centred together.
-  panel.style.flex = row ? `0 0 ${n * cell + 33}px` : '';
+  panel.classList.toggle('zoomed', zoomed);
+  // Size the panel to the board so board + sidebar stay centred together; a zoomed board takes the
+  // remaining width and scrolls instead.
+  panel.style.flex = row ? (zoomed ? '1 1 0' : `0 0 ${n * cell + 33}px`) : '';
 }
 function showGame(open) {
   $('mainWindow').hidden = open; $('gameScreen').hidden = !open;
@@ -55,7 +72,7 @@ function leaveGame() {
   $(state.mode === 'pvp' ? 'pvpBtn' : 'pveBtn').focus();
 }
 function syncBusy() {
-  for (const id of ['pvpBtn', 'pveBtn', 'restartBtn', 'gameBack', 'closeGame', 'levelSelect', 'sizeSelect', 'confirmStart', 'restartConfirm']) $(id).disabled = state.busy;
+  for (const id of ['pvpBtn', 'pveBtn', 'restartBtn', 'gameBack', 'closeGame', 'levelSelect', 'sizeSelect', 'explainBtn', 'zoomBtn', 'confirmStart', 'restartConfirm']) $(id).disabled = state.busy;
   $('board').setAttribute('aria-busy', String(state.busy));
 }
 function buildBoard(size) {
@@ -90,6 +107,7 @@ function render() {
   syncBusy(); const game = state.game; if (!game) return;
   const pve = game.mode === 'pve', finished = !!game.winner, n = game.size, small = n === 3;
   if (state.n !== n) buildBoard(n);
+  $('explainBtn').hidden = !(pve && small);
   $('sizePicker').hidden = !pve; $('sizeSelect').value = String(n);
   (small ? RULE_3 : RULE_15).forEach((html, i) => { $(['ruleTitle', 'ruleMarks', 'ruleText'][i]).innerHTML = html; });
   $('modeLabel').textContent = pve ? 'NGƯỜI vs AI' : 'NGƯỜI vs NGƯỜI';
@@ -121,13 +139,16 @@ function render() {
   else { symbol.textContent = game.turn; status.textContent = pve ? 'Đến lượt bạn' : `Đến lượt ${game.turn}`; sub.textContent = state.busy ? 'Đang ghi nhận nước đi…' : 'Chọn một ô trống để đánh.'; }
   $('retryAiBtn').hidden = state.busy || finished || !pve || game.turn !== 'O';
   $('aiNote').hidden = !pve; $('aiNote').textContent = game.ai_note || (game.llm_enabled && !small ? 'Đã kết nối cấu hình LLM.' : 'AI sẵn sàng chơi offline.');
+  const timing = [game.search_ms != null && `tìm kiếm ${game.search_ms} ms`, game.llm_ms != null && `LLM ${game.llm_ms} ms`].filter(Boolean);
+  $('aiTime').hidden = !pve || !timing.length || !game.ai_note;
+  if (timing.length) $('aiTime').textContent = `Thời gian AI: ${timing.join(' · ')}.`;
   $('gameFooter').textContent = finished ? 'Ván đấu đã kết thúc' : state.counting ? 'Ván đấu sắp bắt đầu…' : state.busy ? 'Đang xử lý nước đi…' : 'Chúc bạn có một ván cờ vui!';
   $('gameDot').classList.toggle('busy', state.busy);
 }
 async function aiTurn() {
   if (state.game.mode === 'pve' && state.game.turn === 'O' && !state.game.winner) {
     render();
-    const thinking = sleep(AI_MIN_DELAY + Math.random() * AI_JITTER);
+    const thinking = sleep(state.aiDelay ? AI_MIN_DELAY + Math.random() * AI_JITTER : 0);
     const next = await api(`/api/game/${state.game.id}/ai`, { revision: state.game.moves, level: state.level });
     await thinking; state.game = next; render();
   }
@@ -161,7 +182,7 @@ async function newGame(mode) {
   if (state.busy) return;
   state.busy = true; syncBusy();
   try {
-    state.game = await api('/api/game', mode === 'pve' ? { mode, level: state.level, size: state.size } : { mode }); state.mode = mode;
+    state.game = await api('/api/game', mode === 'pve' ? { mode, level: state.level, size: state.size, llm: state.useLlm && state.llmConfigured } : { mode }); state.mode = mode;
     const entering = $('gameScreen').hidden;
     if (entering) showGame(true);
     render();
@@ -319,8 +340,167 @@ const queueFit = () => { fitting = fitting.then(fitRules); };
 $('rulesDetails').addEventListener('toggle', queueFit);
 // Rules opened before the desktop bridge was ready: fit them once it is.
 window.addEventListener('pywebviewready', () => { if ($('rulesDetails').open) queueFit(); });
-$('minimizeBtn').onclick = () => window.pywebview?.api?.minimize?.();
+// "Giải thích nước đi": what the AI scored for each cell on its last move, plus a sample Minimax tree.
+const OUTCOME = { win: 'O thắng', draw: 'Hòa', loss: 'O thua', unknown: 'Chưa rõ' };
+const signed = value => value > 0 ? `+${value}` : value < 0 ? `−${-value}` : '0';
+const number = value => value.toLocaleString('vi-VN');
+const cellName = (row, col) => `hàng ${row + 1}, cột ${col + 1}`;
+const el = (tag, className, text) => {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+// Has the AI played at least once in this game? (X and O alternate, starting with `starter`.)
+const aiHasMoved = game => game.starter === 'O' ? game.moves >= 1 : game.moves >= 2;
+function renderMoveExplanation(info) {
+  const panel = $('panelMove'), level = LEVELS[info.level][0];
+  const [chosenRow, chosenCol] = info.chosen || [-1, -1];
+  const grid = el('div', 'xgrid'); grid.setAttribute('role', 'img');
+  const scores = new Map(info.moves.map(m => [m.row * 3 + m.col, m]));
+  for (let i = 0; i < 9; i++) {
+    const row = Math.floor(i / 3), col = i % 3, mark = info.board[row][col], move = scores.get(i), cell = el('div', 'xcell');
+    if (move) {
+      cell.classList.add(move.outcome);
+      if (move.best) cell.classList.add('tie');
+      cell.append(el('span', 'sc', signed(move.score)), el('small', '', OUTCOME[move.outcome]));
+      if (row === chosenRow && col === chosenCol) { cell.classList.add('chosen'); cell.append(el('span', 'pick', 'AI CHỌN')); }
+    } else cell.append(el('b', mark === 'X' ? 'x' : 'o', mark));
+    grid.append(cell);
+  }
+  const chosen = scores.get(chosenRow * 3 + chosenCol);
+  grid.setAttribute('aria-label', 'Điểm từng ô: ' + info.moves.map(m => `${cellName(m.row, m.col)} ${signed(m.score)}`).join('; '));
+  const facts = el('dl', 'confirm-list');
+  const fact = (name, value) => facts.append(el('dt', '', name), el('dd', '', value));
+  fact('Độ khó', `${level} · ${SMALL_HINTS[info.level]}`);
+  fact('AI đã chọn', chosen ? `ô ${cellName(chosenRow, chosenCol)} (điểm ${signed(chosen.score)})` : '—');
+  fact('Điểm cao nhất', `${signed(info.top)} · ${OUTCOME[info.moves.find(m => m.best).outcome].toLowerCase()}`);
+  fact('Số nút Minimax', `${number(info.nodes)} nút (cây đầy đủ ở tầm nhìn ${info.depth} nước, không dùng bộ nhớ đệm)`);
+  fact('Lý do chọn', info.ties === 1
+    ? `Chỉ có 1 ô đạt điểm cao nhất nên AI chọn ô đó.`
+    : `Có ${info.ties} ô cùng điểm cao nhất (viền vàng nét đứt). AI bốc ngẫu nhiên một ô trong số đó để các ván không giống nhau.`);
+  const body = el('div', 'explain-move', '');
+  const side = el('div', 'xfacts'); side.append(facts);
+  body.append(grid, side);
+  const key = el('div', 'key-row');
+  for (const [cls, text] of [['k-win', 'O thắng'], ['k-draw', 'Hòa'], ['k-loss', 'O thua'], ['k-unknown', 'chưa rõ trong tầm nhìn'], ['k-tie', 'đồng điểm cao nhất'], ['k-chosen', 'ô AI chọn']]) key.append(el('span', cls, text));
+  panel.replaceChildren(
+    el('p', '', 'Đây là bàn cờ ngay trước khi AI (O) đánh. Mỗi ô trống ghi điểm Minimax nếu O đánh vào ô đó, rồi hai bên tiếp tục đánh tốt nhất trong tầm nhìn.'),
+    body, key,
+    el('p', 'formula', 'Điểm = 10 − số nước đã đi nếu O thắng (thắng càng sớm điểm càng cao), −10 + số nước đã đi nếu X thắng, 0 nếu hòa. O luôn chọn điểm lớn nhất.'));
+}
+function miniBoard(cells, move) {
+  const box = el('div', 'mini'); box.setAttribute('aria-hidden', 'true');
+  [...cells].forEach((mark, i) => {
+    const cell = el('i', mark === '.' ? '' : mark, mark === '.' ? '' : mark);
+    if (move && move[0] * 3 + move[1] === i) cell.classList.add('mv');
+    box.append(cell);
+  });
+  return box;
+}
+function treeItem(node, parent) {
+  const item = el('li'), line = el('div', 'tnode');
+  const valueText = node.value > 0 ? 'O thắng' : node.value < 0 ? 'X thắng' : 'hòa';
+  const where = node.move ? `${node.by} đánh ô ${cellName(...node.move)}` : 'Bàn trống';
+  line.append(miniBoard(node.board, node.move));
+  line.append(el('span', `role ${node.role || 'END'}`, node.role ? `${node.role} · ${node.to_move} đi` : 'Hết ván'));
+  const text = el('span', '', `${where} → giá trị `);
+  text.append(el('span', 'tval', signed(node.value)), document.createTextNode(` (${valueText})`));
+  line.append(text);
+  if (parent) {
+    if (node.best) line.append(el('span', 'tpick', `${parent.to_move} chọn nhánh này`));
+    else item.classList.add('out');
+  }
+  item.append(line);
+  const list = el('ul');
+  for (const child of node.children) list.append(treeItem(child, node));
+  if (node.omitted) list.append(el('li', 'tnote', node.ply === 0
+    ? `… ${node.omitted} ô còn lại cùng loại với ba nước trên theo đối xứng (góc, cạnh), nên có cùng giá trị.`
+    : `… ${node.omitted} nước khác không được vẽ để dễ nhìn.`));
+  if (node.below) list.append(el('li', 'tnote', `… còn ${number(node.below)} nút bên dưới, chưa vẽ.`));
+  if (list.children.length) item.append(list);
+  return item;
+}
+function renderTree(tree) {
+  const shown = (function count(node) { return 1 + node.children.reduce((sum, child) => sum + count(child), 0); })(tree);
+  const root = el('ul', 'tree'); root.append(treeItem(tree, null));
+  $('panelTree').replaceChildren(
+    el('p', '', `Ví dụ từ bàn trống, O đi trước. O là MAX (chọn giá trị lớn nhất), X là MIN (chọn giá trị nhỏ nhất). Giá trị mỗi nút là kết quả Minimax thật của cả ván. Cây đầy đủ có ${number(tree.total)} nút nên ở đây chỉ vẽ ${shown} nút; nhánh mờ là nhánh bị loại.`),
+    root,
+    el('p', 'formula', 'Chú ý: nếu X trả lời bằng ô cạnh sau khi O mở giữa, giá trị là +3 nên O thắng — X phải trả lời bằng ô góc mới giữ được hòa.'));
+}
+let treeData = null;
+function selectTab(name) {
+  for (const [id, key] of [['tabMove', 'move'], ['tabTree', 'tree']]) {
+    $(id).setAttribute('aria-selected', String(key === name)); $(id).tabIndex = key === name ? 0 : -1;
+  }
+  $('panelMove').hidden = name !== 'move'; $('panelTree').hidden = name !== 'tree';
+}
+async function openExplain() {
+  const game = state.game;
+  if (!game || state.busy || game.size !== 3 || game.mode !== 'pve') return;
+  const moved = aiHasMoved(game);
+  try {
+    const [info, tree] = await Promise.all([moved ? api(`/api/game/${game.id}/explain`) : null, treeData || api('/api/tree')]);
+    treeData = tree;
+    if (info) renderMoveExplanation(info);
+    else $('panelMove').replaceChildren(el('p', '', 'AI chưa đi nước nào trong ván này. Hãy đánh một nước rồi mở lại để xem điểm từng ô, hoặc xem tab “Cây Minimax mẫu”.'));
+    renderTree(tree);
+  } catch (error) { toast(error.message); return; }
+  selectTab(moved ? 'move' : 'tree');
+  $('explainDialog').showModal(); $(moved ? 'tabMove' : 'tabTree').focus();
+}
+function closeExplain() { $('explainDialog').close(); if (!$('gameScreen').hidden) $('explainBtn').focus(); }
+$('explainBtn').onclick = openExplain;
+$('tabMove').onclick = () => selectTab('move');
+$('tabTree').onclick = () => selectTab('tree');
+$('tabMove').parentElement.addEventListener('keydown', event => {
+  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+  const next = event.target === $('tabMove') ? 'tree' : 'move';
+  selectTab(next); $(next === 'move' ? 'tabMove' : 'tabTree').focus();
+});
+$('explainClose').onclick = $('explainDone').onclick = closeExplain;
+$('explainDialog').addEventListener('cancel', event => { event.preventDefault(); closeExplain(); });
+// Settings dialog (opened from the title bar of the menu and of the game screen).
+let settingsOpener = null;
+document.querySelectorAll('.settings-open').forEach(button => button.onclick = () => {
+  settingsOpener = button; $('aiDelayToggle').checked = state.aiDelay;
+  $('settingsDialog').showModal(); $('aiDelayToggle').focus();
+});
+function closeSettings() {
+  $('settingsDialog').close();
+  if (settingsOpener?.isConnected && !settingsOpener.closest('[hidden]')) settingsOpener.focus();
+}
+$('aiDelayToggle').onchange = event => {
+  state.aiDelay = event.target.checked;
+  try { localStorage.setItem('caroAiDelay', state.aiDelay ? 'on' : 'off'); } catch { /* The choice still applies to this session. */ }
+};
+// Claude is only used when configured on this machine (.env) and switched on here; it applies from the next new game.
+function updateLlmUi() {
+  const on = state.useLlm && state.llmConfigured;
+  $('engineStatus').textContent = on ? 'Sẵn sàng · Minimax + Claude (15×15)' : 'Sẵn sàng · AI offline';
+  $('llmToggle').disabled = !state.llmConfigured; $('llmToggle').checked = on;
+  $('llmHint').textContent = state.llmConfigured
+    ? 'Tắt (mặc định): AI chỉ dùng Minimax, chạy offline. Bật: khi có nhiều nước đồng điểm, Claude chọn giữa chúng; tối đa 4 giây cho cả lượt, quá hạn thì dùng Minimax. Áp dụng từ ván mới.'
+    : 'Chưa cấu hình Claude trong file .env nên AI luôn chạy offline bằng Minimax.';
+}
+$('llmToggle').onchange = event => {
+  state.useLlm = event.target.checked;
+  try { localStorage.setItem('caroLlm', state.useLlm ? 'on' : 'off'); } catch { /* The choice still applies to this session. */ }
+  updateLlmUi();
+};
+$('zoomBtn').onclick = () => {
+  state.zoom = !state.zoom;
+  $('zoomBtn').textContent = state.zoom ? 'Thu nhỏ bàn' : 'Phóng to bàn'; $('zoomBtn').setAttribute('aria-pressed', String(state.zoom));
+  fitBoard();
+  // Start in the middle of the zoomed board.
+  const panel = $('boardPanel');
+  setTimeout(() => { panel.scrollLeft = (panel.scrollWidth - panel.clientWidth) / 2; panel.scrollTop = (panel.scrollHeight - panel.clientHeight) / 2; }, 0);
+};
+$('settingsClose').onclick = $('settingsDone').onclick = closeSettings;
+$('settingsDialog').addEventListener('cancel', event => { event.preventDefault(); closeSettings(); });
+$('minimizeBtn').onclick =() => window.pywebview?.api?.minimize?.();
 buildBoard(15);
 api('/api/config').then(config => {
-  $('engineStatus').textContent = config.llm_configured ? 'Sẵn sàng · Minimax + Claude' : 'Sẵn sàng · AI offline';
+  state.llmConfigured = !!config.llm_configured; updateLlmUi();
 }).catch(error => toast(error.message));

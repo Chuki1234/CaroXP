@@ -6,7 +6,7 @@
 </head>
 <body>
   <main class="xp-window" id="mainWindow">
-    <header class="titlebar"><div class="window-title"><span class="app-icon">XO</span><strong>Caro XP</strong></div><div class="window-controls"><button id="minimizeBtn" aria-label="Thu nhỏ">_</button><button id="helpBtn" aria-label="Hướng dẫn">?</button></div></header>
+    <header class="titlebar"><div class="window-title"><span class="app-icon">XO</span><strong>Caro XP</strong></div><div class="window-controls"><button id="minimizeBtn" aria-label="Thu nhỏ">_</button><button class="settings-open" aria-label="Cài đặt" title="Cài đặt">⚙</button><button id="helpBtn" aria-label="Hướng dẫn">?</button></div></header>
     <div class="welcome-banner"><div><p class="eyebrow">MỘT TRÒ CHƠI QUEN. MỘT ĐỐI THỦ MỚI.</p><h1>Một ván caro nhé?</h1><p>Chọn đối thủ của bạn để bắt đầu.</p></div><div class="hero-board" aria-hidden="true"><b>X</b><b>O</b><b></b><b></b><b>X</b><b></b><b>O</b><b></b><b>X</b></div></div>
     <section class="mode-section" id="modeSection" aria-labelledby="modeHeading"><div id="stepMode"><h2 id="modeHeading">Bạn muốn chơi cùng ai?</h2><div class="mode-options">
       <button class="mode-option" id="pvpBtn"><span class="mode-art" aria-hidden="true"><b>X</b><i>O</i></span><span class="mode-copy"><small>HAI NGƯỜI · CÙNG MỘT MÁY</small><strong>Chơi cùng bạn bè</strong><span>Thay phiên nhau. Cùng một bàn cờ.</span></span><span class="mode-arrow">›</span></button>
@@ -15,7 +15,7 @@
     <details id="rulesDetails"><summary>Luật chơi chi tiết</summary><p>Hai bên lần lượt đặt X và O vào ô trống. Chuỗi phải có <b>đúng 5 quân liên tiếp</b> để thắng, kể cả khi bị chặn hai đầu. Nước nối thành chuỗi 6 quân trở lên không thắng theo hướng đó. Bàn đầy mà chưa ai thắng là hòa. Trong PVE, bạn cầm X và máy cầm O; O vẫn có thể đi trước.</p><p><b>Bàn 3 × 3</b> (chỉ khi đấu với máy): chọn ở bước 1 sau khi bấm “Đấu trí với máy”, hoặc đổi ở mục “Bàn cờ” trong ván đấu. Đủ 3 quân liên tiếp ngang, dọc hoặc chéo là thắng; các luật còn lại giữ nguyên.</p><p>Nhấp vào ô để đánh. Bạn cũng có thể dùng phím mũi tên để chọn ô và Enter để đánh.</p></details></div>
     <div id="stepSize" hidden><div class="step-head"><button class="link-button" id="sizeBack">‹ Quay lại</button><span class="step-count">BƯỚC 1 / 2</span></div><h2 id="sizeHeading">Chọn kích thước bàn cờ</h2><div class="mode-options">
       <button class="mode-option" data-size="15"><span class="mode-art" aria-hidden="true"><i class="mini-grid g15"></i></span><span class="mode-copy"><small>CARO CỔ ĐIỂN · 225 Ô</small><strong>Bàn 15 × 15</strong><span>Đúng 5 quân liên tiếp là thắng. Không xét chặn hai đầu.</span></span><span class="mode-arrow">›</span></button>
-      <button class="mode-option" data-size="3"><span class="mode-art" aria-hidden="true"><i class="mini-grid g3"></i></span><span class="mode-copy"><small>VÁN NHANH · 9 Ô</small><strong>Bàn 3 × 3</strong><span>Đủ 3 quân ngang, dọc hoặc chéo là thắng.</span></span><span class="mode-arrow">›</span></button>
+      <button class="mode-option recommended" data-size="3"><span class="mode-art" aria-hidden="true"><i class="mini-grid g3"></i></span><span class="mode-copy"><small>VÁN NHANH · 9 Ô</small><strong>Bàn 3 × 3 <em class="recommend-tag">★ Khuyên dùng</em></strong><span>Đủ 3 quân ngang, dọc hoặc chéo là thắng.</span></span><span class="mode-arrow">›</span></button>
     </div></div>
     <div id="stepLevel" hidden><div class="step-head"><button class="link-button" id="levelBack">‹ Quay lại</button><span class="step-count">BƯỚC 2 / 2</span></div><h2 id="levelHeading">Chọn độ khó</h2><div class="mode-options">
       <button class="mode-option compact" data-level="easy"><span class="mode-art level-art" aria-hidden="true">★☆☆</span><span class="mode-copy"><small></small><strong>Dễ</strong><span></span></span><span class="mode-arrow">›</span></button>
@@ -26,12 +26,12 @@
   </main>
 
   <main id="gameScreen" class="xp-window game-screen" aria-labelledby="gameHeading" hidden>
-    <header class="titlebar"><div class="window-title"><span class="app-icon">XO</span><strong id="gameHeading">Caro XP — Ván đấu</strong></div><div class="window-controls"><button class="close-button" id="closeGame" aria-label="Về màn hình chọn chế độ">×</button></div></header>
-    <div class="game-toolbar"><span id="modeLabel" class="mode-tag">PVP</span><span id="starterLabel"></span><label class="level-picker" id="sizePicker" hidden>Bàn cờ <select id="sizeSelect"><option value="15">15 × 15</option><option value="3">3 × 3</option></select></label><label class="level-picker" id="levelPicker" hidden>Độ khó <select id="levelSelect" aria-describedby="levelHint"><option value="easy">Dễ</option><option value="medium">Vừa</option><option value="hard">Khó</option></select><small id="levelHint"></small></label><button class="xp-button" id="restartBtn">Ván mới</button></div>
+    <header class="titlebar"><div class="window-title"><span class="app-icon">XO</span><strong id="gameHeading">Caro XP — Ván đấu</strong></div><div class="window-controls"><button class="settings-open" aria-label="Cài đặt" title="Cài đặt">⚙</button><button class="close-button" id="closeGame" aria-label="Về màn hình chọn chế độ">×</button></div></header>
+    <div class="game-toolbar"><span id="modeLabel" class="mode-tag">PVP</span><span id="starterLabel"></span><button class="xp-button" id="explainBtn" hidden>Giải thích nước đi</button><button class="xp-button" id="zoomBtn" hidden aria-pressed="false">Phóng to bàn</button><label class="level-picker" id="sizePicker" hidden>Bàn cờ <select id="sizeSelect"><option value="15">15 × 15</option><option value="3">3 × 3</option></select></label><label class="level-picker" id="levelPicker" hidden>Độ khó <select id="levelSelect" aria-describedby="levelHint"><option value="easy">Dễ</option><option value="medium">Vừa</option><option value="hard">Khó</option></select><small id="levelHint"></small></label><button class="xp-button" id="restartBtn">Ván mới</button></div>
     <div class="game-content"><section class="board-panel" id="boardPanel" aria-label="Bàn cờ"><div class="board-wrap" id="boardWrap" data-size="15"><div class="board-coordinates-top" id="topCoords"></div><div class="board-line"><div class="board-coordinates-left" id="leftCoords"></div><div id="board" class="board" role="grid" aria-label="Bàn cờ Caro 15 nhân 15"></div></div></div><div class="board-legend"><span><i class="last-swatch"></i>Nước vừa đánh</span><span id="moveCount">0 / 225 nước</span></div></section>
     <aside class="game-sidebar"><h2>Người chơi</h2><div class="player" id="playerX"><b class="player-mark x">X</b><span><strong id="playerXName">Người chơi X</strong><small id="xDetail">Quân X</small></span><i></i></div><div class="player" id="playerO"><b class="player-mark o">O</b><span><strong id="playerOName">Người chơi O</strong><small id="oDetail">Quân O</small></span><i></i></div>
     <section class="turn-card" aria-live="polite"><span id="turnSymbol" class="turn-symbol">X</span><h3 id="statusText">Lượt của X</h3><p id="statusSub">Chọn một ô trống để đánh.</p><button class="xp-button" id="retryAiBtn" hidden>Thử lại lượt AI</button></section>
-    <div class="little-rule"><strong id="ruleTitle">Đúng 5 là thắng</strong><div class="five-marks" id="ruleMarks" aria-hidden="true">× × × × ×</div><p id="ruleText">Không xét chặn hai đầu.<br>6 quân trở lên không tính.</p></div><p class="ai-note" id="aiNote" hidden></p></aside></div>
+    <div class="little-rule"><strong id="ruleTitle">Đúng 5 là thắng</strong><div class="five-marks" id="ruleMarks" aria-hidden="true">× × × × ×</div><p id="ruleText">Không xét chặn hai đầu.<br>6 quân trở lên không tính.</p></div><p class="ai-note" id="aiNote" hidden></p><p class="ai-note ai-time" id="aiTime" hidden></p></aside></div>
     <footer class="window-status"><span class="status-dot" id="gameDot"></span><span id="gameFooter">Chúc bạn có một ván cờ vui!</span><button class="link-button" id="gameBack">Đổi chế độ</button></footer>
   </main>
 
@@ -50,6 +50,25 @@
     <header class="titlebar"><div class="window-title"><span class="app-icon">XO</span><strong id="restartHeading">Ván mới</strong></div><div class="window-controls"><button class="close-button" id="restartClose" aria-label="Tiếp tục ván hiện tại">×</button></div></header>
     <div class="confirm-body"><span class="info-icon" aria-hidden="true">?</span><div><p class="confirm-lead" id="restartLead">Bắt đầu một ván mới?</p><dl class="confirm-list"><dt>Chế độ</dt><dd id="restartMode"></dd><dt>Bàn cờ</dt><dd id="restartSize"></dd><dt id="restartLevelLabel">Độ khó</dt><dd id="restartLevel"></dd></dl><p class="confirm-note" id="restartNote"></p></div></div>
     <div class="confirm-actions"><button class="xp-button" id="restartCancel">Tiếp tục ván này</button><button class="xp-button primary" id="restartConfirm">Ván mới</button></div>
+  </dialog>
+
+  <dialog id="explainDialog" class="xp-window explain-dialog" aria-labelledby="explainHeading">
+    <header class="titlebar"><div class="window-title"><span class="app-icon">XO</span><strong id="explainHeading">Giải thích Minimax</strong></div><div class="window-controls"><button class="close-button" id="explainClose" aria-label="Đóng giải thích">×</button></div></header>
+    <div class="explain-body">
+      <div class="tabs" role="tablist" aria-label="Nội dung giải thích"><button class="tab" role="tab" id="tabMove" aria-controls="panelMove" aria-selected="true">Nước vừa rồi của AI</button><button class="tab" role="tab" id="tabTree" aria-controls="panelTree" aria-selected="false" tabindex="-1">Cây Minimax mẫu</button></div>
+      <section id="panelMove" role="tabpanel" aria-labelledby="tabMove"></section>
+      <section id="panelTree" role="tabpanel" aria-labelledby="tabTree" hidden></section>
+    </div>
+    <div class="confirm-actions"><button class="xp-button primary" id="explainDone">Đóng</button></div>
+  </dialog>
+
+  <dialog id="settingsDialog" class="xp-window confirm-dialog" aria-labelledby="settingsHeading">
+    <header class="titlebar"><div class="window-title"><span class="app-icon">XO</span><strong id="settingsHeading">Cài đặt</strong></div><div class="window-controls"><button class="close-button" id="settingsClose" aria-label="Đóng cài đặt">×</button></div></header>
+    <div class="confirm-body"><div class="settings-list">
+      <label class="setting-row"><input type="checkbox" id="aiDelayToggle"><span><strong>Độ trễ khi AI đi</strong><small>Bật: AI luôn “suy nghĩ” khoảng 1,1–1,6 giây mỗi nước để dễ theo dõi. Tắt: AI đi ngay khi tính xong.</small></span></label>
+      <label class="setting-row"><input type="checkbox" id="llmToggle"><span><strong>Dùng Claude (LLM) cho bàn 15×15</strong><small id="llmHint"></small></span></label>
+    </div></div>
+    <div class="confirm-actions"><button class="xp-button primary" id="settingsDone">Đóng</button></div>
   </dialog>
 
   <div id="toast" class="toast" role="alert" hidden></div>

@@ -274,6 +274,48 @@ class SmallBoardTests(unittest.TestCase):
         hard = {(r, c) for r, c, v in tictactoe.scored_moves(fork, 'hard') if v == max(x[2] for x in tictactoe.scored_moves(fork, 'hard'))}
         self.assertNotIn((0, 2), hard)
 
+    def test_explain_matches_scores_and_marks_ties(self):
+        board = [list('X..'), list('.O.'), list('..X')]
+        for level in ('easy', 'medium', 'hard'):
+            info = tictactoe.explain(board, level, (0, 1))
+            scored = tictactoe.scored_moves(board, level)
+            self.assertEqual([(m['row'], m['col'], m['score']) for m in info['moves']], scored)
+            self.assertEqual(info['top'], max(score for _, _, score in scored))
+            self.assertEqual(info['ties'], sum(1 for _, _, score in scored if score == info['top']))
+            self.assertEqual(info['chosen'], [0, 1])
+            self.assertEqual(info['depth'], tictactoe.DEPTHS[level])
+        hard = {(m['row'], m['col']): m for m in tictactoe.explain(board, 'hard')['moves']}
+        self.assertTrue(hard[(0, 1)]['best'] and hard[(0, 1)]['outcome'] == 'draw')
+        self.assertEqual(hard[(0, 2)]['outcome'], 'loss')
+        self.assertFalse(hard[(0, 2)]['best'])
+        # With a short horizon a 0 only means "undecided", never "draw".
+        self.assertEqual({m['outcome'] for m in tictactoe.explain(board, 'easy')['moves']}, {'unknown'})
+        self.assertIsNone(tictactoe.explain([list('XXX'), list('OO.'), list('...')], 'hard'))
+
+    def test_explain_counts_the_plain_minimax_tree(self):
+        # The empty board has 549,946 nodes (also measured by experiments/tictactoe.py).
+        self.assertEqual(tictactoe.explain([list('...')] * 3, 'hard')['nodes'], 549946)
+        # One ply: the root plus one leaf per empty cell.
+        self.assertEqual(tictactoe.explain([list('...')] * 3, 'easy')['nodes'], 10)
+
+    def test_sample_tree_is_small_and_uses_real_values(self):
+        def walk(node):
+            yield node
+            for child in node['children']:
+                yield from walk(child)
+        tree = tictactoe.sample_tree()
+        nodes = list(walk(tree))
+        self.assertTrue(10 <= len(nodes) <= 30, len(nodes))
+        self.assertEqual((tree['role'], tree['board'], tree['value']), ('MAX', '.' * 9, 0))
+        for node in nodes:
+            self.assertEqual(node['role'], {'O': 'MAX', 'X': 'MIN'}[node['to_move']])
+            for child in node['children']:
+                self.assertEqual(child['best'], child['value'] == node['value'])
+                self.assertEqual(child['by'], node['to_move'])
+        # Replying on an edge to O's centre opening loses for X, which the tree must show.
+        centre = next(c for c in tree['children'] if c['move'] == [1, 1])
+        self.assertIn(3, [c['value'] for c in centre['children']])
+
     def test_server_creates_small_pve_only_and_never_calls_llm(self):
         handler = Handler.__new__(Handler)
         responses = []
@@ -326,6 +368,30 @@ class HttpTests(unittest.TestCase):
             self.assertEqual(json.load(response)['board'][7][7], HUMAN)
         with request.urlopen(self.base+'/') as response:
             self.assertIn('Caro XP', response.read().decode())
+
+    def get(self, path):
+        return request.urlopen(self.base+path)
+
+    def test_http_explain_and_sample_tree(self):
+        with patch('caro.engine.choice', return_value=SECOND):
+            with self.post('/api/game', {'mode': 'pve', 'size': 3, 'level': 'hard'}) as response:
+                game = json.load(response)
+        with self.assertRaises(error.HTTPError) as exc: self.get(f"/api/game/{game['id']}/explain")
+        self.assertEqual(exc.exception.code, 400)
+        with self.post(f"/api/game/{game['id']}/ai", {'revision': 0}) as response:
+            after = json.load(response)
+        with self.get(f"/api/game/{game['id']}/explain") as response:
+            info = json.load(response)
+        self.assertEqual(info['board'], [['.'] * 3] * 3)
+        self.assertEqual(len(info['moves']), 9)
+        self.assertEqual(after['board'][info['chosen'][0]][info['chosen'][1]], SECOND)
+        self.assertTrue(next(m for m in info['moves'] if [m['row'], m['col']] == info['chosen'])['best'])
+        for path in (f"/api/game/{game['id']}/other", '/api/game/nope/explain'):
+            with self.assertRaises(error.HTTPError) as exc: self.get(path)
+            self.assertEqual(exc.exception.code, 404)
+        with self.get('/api/tree') as response:
+            tree = json.load(response)
+        self.assertEqual((tree['role'], len(tree['children'])), ('MAX', 3))
 
     def test_reject_external_origin_and_wrong_content_type(self):
         for headers in [{'Content-Type': 'text/plain'}, {'Content-Type': 'application/json', 'Origin': 'https://other.example'}]:
@@ -403,6 +469,53 @@ class AnthropicTests(unittest.TestCase):
         self.assertEqual(game.board[7][7], SECOND)
         self.assertIn('API key không hợp lệ', game.ai_note)
         self.assertNotIn('secret details', game.ai_note)
+
+    def test_slow_llm_cannot_hold_the_turn_past_its_limit(self):
+        from time import monotonic, sleep
+        game = Game('pve', turn=SECOND, model='test', base_url='https://example.com/v1')
+        with patch('app.ranked_ai_moves', return_value=[(7, 7, 100), (7, 8, 100)]), patch('app.TURN_LIMIT', 1.0), \
+                patch('app.choose_move', side_effect=lambda *a, **k: sleep(1.3)):
+            started = monotonic()
+            play_ai(game)
+            elapsed = monotonic() - started
+        self.assertLess(elapsed, 1.25)
+        self.assertEqual(game.board[7][7], SECOND)
+        self.assertIn('quá chậm', game.ai_note)
+        self.assertIsNotNone(game.llm_ms)
+
+    def test_llm_is_skipped_when_the_search_used_up_the_turn(self):
+        game = Game('pve', turn=SECOND, model='test', base_url='https://example.com/v1')
+        with patch('app.ranked_ai_moves', return_value=[(7, 7, 100), (7, 8, 100)]), patch('app.TURN_LIMIT', 0.1), \
+                patch('app.choose_move') as llm:
+            play_ai(game)
+        llm.assert_not_called()
+        self.assertEqual(game.board[7][7], SECOND)
+        self.assertIn('Hết thời gian', game.ai_note)
+        self.assertIsNone(game.llm_ms)
+
+    def test_llm_gets_only_the_time_left_and_search_time_is_recorded(self):
+        game = Game('pve', turn=SECOND, model='test', base_url='https://example.com/v1')
+        with patch('app.ranked_ai_moves', return_value=[(7, 7, 100), (7, 8, 100)]), patch('app.choose_move', return_value=(7, 8)) as llm:
+            play_ai(game)
+        self.assertLessEqual(llm.call_args.kwargs['timeout'], 4.0)
+        self.assertGreater(llm.call_args.kwargs['timeout'], 3.0)
+        self.assertGreaterEqual(game.search_ms, 0)
+        self.assertGreaterEqual(game.llm_ms, 0)
+        self.assertIn('search_ms', game.public())
+        small = Game('pve', size=3, turn=SECOND)
+        play_ai(small)
+        self.assertGreaterEqual(small.search_ms, 0)
+        self.assertIsNone(small.llm_ms)
+
+    def test_player_can_switch_the_llm_off_for_a_game(self):
+        handler = object.__new__(Handler)
+        handler._json = lambda status, data: setattr(self, 'response', data)
+        with patch.dict('os.environ', {'ANTHROPIC_API_KEY': 'test-env-key'}, clear=True):
+            handler._new_game({'mode': 'pve', 'llm': False})
+            self.assertFalse(self.response['llm_enabled'])
+            handler._new_game({'mode': 'pve', 'llm': True})
+            self.assertTrue(self.response['llm_enabled'])
+            with self.assertRaises(ValueError): handler._new_game({'mode': 'pve', 'llm': 'no'})
 
     def test_local_config_loads_key_without_overwriting_system_environment(self):
         from pathlib import Path

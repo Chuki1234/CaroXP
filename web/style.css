@@ -50,6 +50,64 @@ dialog{padding:0;color:var(--ink);margin:auto;max-height:calc(100vh - 60px);over
 .game-screen .cell{font-size:calc(var(--cell)*.7)}
 .game-screen .board-coordinates-top span,.game-screen .board-coordinates-left span{font-size:clamp(9px,calc(var(--cell)*.3),13px)}
 @media(max-width:600px){.game-screen .game-sidebar{flex:0 0 auto;overflow:visible}}
+/* "Khuyên dùng" tag on the 3×3 card, and the settings dialog. */
+.recommend-tag{display:inline-block;margin-left:8px;padding:2px 7px;border:1px solid #d9a93a;border-radius:9px;background:linear-gradient(#fff3c4,#fadf85);color:#7a5200;font:bold 9px Tahoma;font-style:normal;letter-spacing:.4px;vertical-align:3px}
+.mode-option.recommended{border-color:#d9a93a;box-shadow:inset 0 0 0 2px #fff6d6,0 2px 0 #d4d1c5}
+.mode-option.recommended:hover{border-color:#3174c6;box-shadow:inset 0 0 0 2px #d1e3fa,0 2px 0 #c9d2df}
+.settings-list{flex:1}
+.setting-row{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.setting-row input{margin:2px 0 0;flex-shrink:0}
+.setting-row span{display:grid;gap:5px}
+.setting-row strong{font-size:12px;color:#224f89}
+.setting-row small{font-size:10px;line-height:1.7;color:#7b7c72}
+/* "Giải thích nước đi": per-cell scores of the AI's last move and a sample Minimax tree. */
+#explainBtn,#zoomBtn{margin-left:0}
+.explain-dialog{width:600px;max-width:calc(100vw - 24px)}
+.explain-body{padding:12px 18px 2px}
+.tabs{display:flex;gap:2px;border-bottom:1px solid #a4adbb;margin-bottom:12px}
+.tab{padding:6px 14px;border:1px solid #a4adbb;border-bottom:0;border-radius:3px 3px 0 0;background:#dedbcf;color:#46596d;font-size:11px;position:relative;top:1px}
+.tab[aria-selected="true"]{background:#fff;color:#224f89;font-weight:bold;box-shadow:inset 0 2px 0 #f0a830}
+.explain-body p{margin:0 0 10px;font-size:11px;line-height:1.7;color:#526177}
+.explain-body .formula{padding:8px 10px;border:1px solid #d1cebd;background:#f8f6ea;font-size:10px;color:#6c6f60}
+.explain-move{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
+.xgrid{display:grid;grid-template-columns:repeat(3,76px);gap:3px;flex:none}
+.xcell{height:66px;border:1px solid #a4adbb;background:#fff;display:grid;place-content:center;text-align:center;line-height:1.25;position:relative}
+.xcell b{font:bold 30px Tahoma}
+.xcell .sc{font:bold 17px Tahoma}
+.xcell small{font-size:9px}
+.xcell.win{background:#eef8e2}.xcell.win .sc{color:#376c23}
+.xcell.draw{background:#fbf6e0}.xcell.draw .sc{color:#7a6a2b}
+.xcell.loss{background:#fbe8e4}.xcell.loss .sc{color:#b03a2e}
+.xcell.unknown{background:#f1f1ec}.xcell.unknown .sc{color:#566}
+.xcell.tie{outline:2px dashed #d9a93a;outline-offset:-2px}
+.xcell.chosen{outline:3px solid #2b6eaf;outline-offset:-3px}
+.xcell .pick{position:absolute;top:-1px;right:-1px;padding:1px 4px;background:#2b6eaf;color:#fff;font-size:8px;font-weight:bold}
+.xfacts{flex:1;min-width:200px}
+.xfacts .confirm-list{font-size:11px}
+.key-row{display:flex;gap:10px;flex-wrap:wrap;margin:8px 0 12px;font-size:10px;color:#6c6f60}
+.key-row span:before{content:"";display:inline-block;width:9px;height:9px;margin-right:4px;border:1px solid #a4adbb;vertical-align:-1px}
+.key-row .k-win:before{background:#eef8e2}.key-row .k-draw:before{background:#fbf6e0}.key-row .k-loss:before{background:#fbe8e4}.key-row .k-unknown:before{background:#f1f1ec}
+.key-row .k-tie:before{border:2px dashed #d9a93a}.key-row .k-chosen:before{border:2px solid #2b6eaf}
+.tree,.tree ul{list-style:none;margin:0;padding-left:22px;border-left:1px dotted #8ea4bf}
+.tree{padding-left:0;border:0}
+.tnode{display:flex;gap:9px;align-items:center;padding:4px 0;font-size:11px;color:#34475c}
+.mini{display:grid;grid-template-columns:repeat(3,14px);gap:1px;background:#a4adbb;border:1px solid #a4adbb;flex:none}
+.mini i{width:14px;height:14px;background:#fff;display:grid;place-items:center;font:bold 9px Tahoma;font-style:normal}
+.mini i.mv{background:#fff0bd}
+.mini i.X{color:#c94a36}.mini i.O{color:#2b6eaf}
+.role{padding:1px 6px;border-radius:8px;font-size:9px;font-weight:bold;letter-spacing:.4px;flex:none}
+.role.MAX{background:#dfeafb;color:#224f89}.role.MIN{background:#fbe4dd;color:#9a3a26}.role.END{background:#e8e8e0;color:#555}
+.tval{font-weight:bold;color:#224f89}
+.tpick{padding:1px 6px;border-radius:8px;background:#e1f1cc;color:#376c23;font-size:9px;flex:none}
+.tree li.out>.tnode{opacity:.6}
+.tnote{padding:3px 0 3px 2px;font-size:10px;color:#7b7c72;font-style:italic}
+@media(max-width:480px){.xgrid{grid-template-columns:repeat(3,64px)}.xcell{height:58px}.tnode{flex-wrap:wrap}}
+.ai-note.ai-time{margin-top:4px;padding-top:0;border:0}
+.setting-row+.setting-row{margin-top:14px}
+.setting-row input:disabled+span{opacity:.6;cursor:default}
+/* Zoomed 15×15 board: bigger touch targets, the board scrolls inside its panel. */
+.game-screen .board-panel.zoomed{overflow:auto;align-items:flex-start;justify-content:flex-start}
+.game-screen .board-panel.zoomed>*{margin-inline:auto;flex:none}
 /* Countdown before each game starts. */
 .countdown-dialog{width:300px;max-width:calc(100vw - 24px)}
 .countdown-body{padding:22px 20px 24px;text-align:center}

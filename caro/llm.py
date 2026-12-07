@@ -8,7 +8,7 @@ ANTHROPIC_BASE_URL = "https://api.anthropic.com/v1"
 ANTHROPIC_MODEL = "claude-haiku-4-5-20251001"
 
 
-def choose_move(board, candidates, api_key: str, base_url: str, model: str, provider: str = "openai") -> tuple[int, int]:
+def choose_move(board, candidates, api_key: str, base_url: str, model: str, provider: str = "openai", timeout: float = 12) -> tuple[int, int]:
     allowed = {(row, col) for row, col, _ in candidates}
     board_text = "\n".join(f"{i:02d} " + " ".join(row) for i, row in enumerate(board))
     prompt = (
@@ -42,7 +42,7 @@ def choose_move(board, candidates, api_key: str, base_url: str, model: str, prov
     else:
         raise ValueError("Nhà cung cấp LLM không hợp lệ.")
     req = request.Request(endpoint, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
-    with request.urlopen(req, timeout=12) as response:
+    with request.urlopen(req, timeout=timeout) as response:
         data = json.load(response)
     if provider == "anthropic":
         if data.get("stop_reason") in {"max_tokens", "refusal"}:
