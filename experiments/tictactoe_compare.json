@@ -1,0 +1,78 @@
+{
+  "python": "3.12.10",
+  "repeats": 30,
+  "algorithms": {
+    "A1 Minimax": {
+      "value": 0,
+      "nodes": 549946,
+      "mean_ms": 284.5,
+      "sd_ms": 4.3,
+      "peak_kib": 0.5
+    },
+    "A2 Alpha-Beta": {
+      "value": 0,
+      "nodes": 20866,
+      "mean_ms": 10.9,
+      "sd_ms": 0.3,
+      "peak_kib": 0.5
+    },
+    "A3 Alpha-Beta + move ordering": {
+      "value": 0,
+      "nodes": 7865,
+      "mean_ms": 4.1,
+      "sd_ms": 0.2,
+      "peak_kib": 0.6
+    },
+    "A3 + iterative deepening (depth 1-9)": {
+      "value": 0,
+      "nodes": 21761,
+      "mean_ms": 11.0,
+      "sd_ms": 0.3,
+      "peak_kib": 0.6
+    },
+    "A4 Minimax + memoisation": {
+      "value": 0,
+      "nodes": 16168,
+      "mean_ms": 9.4,
+      "sd_ms": 0.7,
+      "peak_kib": 502.9
+    }
+  },
+  "levels": {
+    "easy": {
+      "win": 689,
+      "draw": 67,
+      "loss": 244,
+      "win_rate_mean": 68.9,
+      "win_rate_sd": 2.6,
+      "ci95": [
+        66.0,
+        71.7
+      ]
+    },
+    "medium": {
+      "win": 801,
+      "draw": 145,
+      "loss": 54,
+      "win_rate_mean": 80.1,
+      "win_rate_sd": 3.6,
+      "ci95": [
+        77.5,
+        82.5
+      ]
+    },
+    "hard": {
+      "win": 885,
+      "draw": 115,
+      "loss": 0,
+      "win_rate_mean": 88.5,
+      "win_rate_sd": 2.0,
+      "ci95": [
+        86.4,
+        90.3
+      ]
+    }
+  },
+  "reachable_states": 5478,
+  "games": 255168
+}
