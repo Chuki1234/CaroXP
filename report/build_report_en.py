@@ -640,7 +640,7 @@ def ch3():
            ['4', '18,000', 'Four (open ≈ 36,000)', 'One move from winning; must exceed many threes so the AI never trades a four for a few threes.'],
            ['5', '10,000,000', 'Exactly 5 – win', 'Equal to WIN_SCORE, dominating every other total.']],
           widths=[3, 2.2, 4.4, 6.1], size=11, title='Pattern weights in the evaluation function', align_center_cols=(0, 1))
-    P('The weights grow roughly geometrically (about 15–30× per level) so that one higher-level pattern always outweighs many '
+    P('The weights grow roughly geometrically (at least 15× per level) so that one higher-level pattern always outweighs many '
       'lower-level ones combined. For example, an open three usually lies in two valid windows and scores about 1,100, while '
       'an open four “.OOOO.” lies in two 4-piece windows and scores about 36,000 – over 30× more, matching the fact that an '
       'open four is almost a certain win. The function returns O\'s score minus X\'s, so the same formula measures both '

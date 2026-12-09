@@ -533,7 +533,7 @@ def ch3():
            ['4', '18.000', 'Thế bốn (mở ≈ 36.000)', 'Còn 1 nước là thắng; phải lớn hơn tổng nhiều thế ba để AI không đổi thế bốn lấy vài thế ba.'],
            ['5', '10.000.000', 'Đúng 5 – thắng', 'Bằng WIN_SCORE, áp đảo mọi tổng điểm khác.']],
           widths=[3, 2.2, 4.4, 6.1], size=11, title='Trọng số các mẫu thế cờ trong hàm đánh giá', align_center_cols=(0, 1))
-    P('Các trọng số tăng theo cấp số gần nhân (khoảng 15–30 lần mỗi bậc) để một thế cấp cao luôn quan trọng hơn nhiều thế '
+    P('Các trọng số tăng theo cấp số gần nhân (ít nhất 15 lần mỗi bậc) để một thế cấp cao luôn quan trọng hơn nhiều thế '
       'cấp thấp cộng lại. Ví dụ, một thế ba mở thường nằm trong hai cửa sổ hợp lệ nên được khoảng 1.100 điểm, còn bốn '
       'quân mở “.OOOO.” nằm trong hai cửa sổ 4 quân nên được khoảng 36.000 – gấp hơn 30 lần, đúng với thực tế là thế bốn '
       'mở gần như thắng chắc. Hàm đánh giá trả về hiệu điểm O trừ X, nên cùng một công thức vừa đo tấn công vừa đo phòng thủ.')
